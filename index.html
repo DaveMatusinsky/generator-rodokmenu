@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generátor rodokmenu – tři generace předků na jedné stránce</title>
+<meta name="description" content="Vyplňte předky psa přímo v tabulce a vytiskněte přehledný rodokmen do PDF. Data zůstávají ve vašem prohlížeči.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #eef0f3; --paper: #fffdf8; --ink: #1c2230; --muted: #6b7385; --line: #d9d4c7; --gold: #a8842c; --navy: #23324f; --male: #e3ebf8; --female: #f8e6ec; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  .bar { position: sticky; top: 0; z-index: 10; background: var(--navy); color: #fff; }
+  .bar .in { width: min(1200px, 94%); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem 0; flex-wrap: wrap; }
+  .bar h1 { font-family: 'Cormorant Garamond', serif; font-size: 1.6rem; }
+  .bar h1 span { color: #e8c86a; }
+  .tools { display: flex; gap: .45rem; flex-wrap: wrap; }
+  .btn { font: inherit; font-size: .85rem; font-weight: 600; padding: .55rem .9rem; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; cursor: pointer; }
+  .btn.primary { background: #e8c86a; color: var(--navy); border-color: #e8c86a; }
+  .btn:hover { filter: brightness(1.1); }
+  .hint { width: min(1200px, 94%); margin: 1.2rem auto 0; color: var(--muted); font-size: .9rem; }
+
+  .sheet { width: min(1200px, 94%); margin: 1rem auto 3rem; background: var(--paper); border-radius: 6px; box-shadow: 0 20px 60px rgba(28,34,48,.15); padding: 2.4rem; position: relative; }
+  .sheet::before { content: ""; position: absolute; inset: 12px; border: 1.5px solid var(--gold); border-radius: 3px; pointer-events: none; }
+  .head { text-align: center; margin-bottom: 1.8rem; }
+  .head .kennel { color: var(--gold); letter-spacing: .25em; text-transform: uppercase; font-size: .78rem; font-weight: 600; }
+  .head .dogname { font-family: 'Cormorant Garamond', serif; font-size: clamp(1.8rem, 4vw, 2.8rem); font-weight: 700; color: var(--navy); margin: .2rem 0; }
+  .meta { display: flex; justify-content: center; gap: 1.6rem; flex-wrap: wrap; font-size: .88rem; color: var(--muted); }
+  .meta b { color: var(--ink); font-weight: 600; }
+
+  [contenteditable] { outline: none; border-radius: 4px; transition: background .15s; min-width: 2ch; display: inline-block; }
+  [contenteditable]:hover { background: rgba(168,132,44,.08); }
+  [contenteditable]:focus { background: rgba(168,132,44,.15); }
+  [contenteditable]:empty::before { content: attr(data-ph); color: #b6b0a3; }
+
+  .tree { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: repeat(8, minmax(56px, auto)); gap: 6px 14px; }
+  .cell { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; display: flex; flex-direction: column; justify-content: center; position: relative; }
+  .cell.m { background: var(--male); }
+  .cell.f { background: var(--female); }
+  .cell .role { font-size: .65rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+  .cell .n { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 1.15rem; color: var(--navy); line-height: 1.2; display: block; }
+  .cell .d { font-size: .78rem; color: var(--muted); display: block; margin-top: .15rem; }
+  .g1 .n { font-size: 1.45rem; }
+  .g2 .n { font-size: 1.25rem; }
+  .cell:not(.g3)::after { content: ""; position: absolute; right: -15px; top: 50%; width: 14px; border-top: 1.5px solid var(--gold); }
+
+  .foot { display: flex; justify-content: space-between; gap: 2rem; margin-top: 2rem; font-size: .85rem; color: var(--muted); flex-wrap: wrap; }
+  .sign { border-top: 1px solid var(--ink); padding-top: .3rem; min-width: 200px; text-align: center; }
+  .credit { width: min(1200px, 94%); margin: 0 auto 2rem; text-align: center; font-size: .85rem; color: var(--muted); }
+  .credit a { color: var(--navy); }
+  .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; visibility: hidden; background: var(--navy); color: #fff; padding: .7rem 1.2rem; border-radius: 10px; font-size: .9rem; transition: transform .3s, opacity .3s, visibility .3s; }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
+
+  @media (max-width: 760px) {
+    .sheet { padding: 1.4rem; overflow-x: auto; }
+    .tree { min-width: 680px; }
+  }
+  @page { size: A4 landscape; margin: 10mm; }
+  @media print {
+    body { background: #fff; }
+    .bar, .hint, .credit, .toast { display: none; }
+    .sheet { box-shadow: none; width: 100%; margin: 0; padding: 1.2rem 1.6rem; }
+    [contenteditable]:empty::before { content: ""; }
+    .cell { break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="bar"><div class="in">
+  <h1>Generátor <span>rodokmenu</span></h1>
+  <div class="tools">
+    <button class="btn" id="demo">Ukázka</button>
+    <button class="btn" id="clear">Vymazat</button>
+    <button class="btn" id="exp">Uložit soubor</button>
+    <button class="btn" id="imp">Načíst soubor</button>
+    <button class="btn primary" onclick="window.print()">Tisk / PDF</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</div></div>
+
+<p class="hint">✏️ Klikněte na jakýkoli text v rodokmenu a přepište ho. Vše se průběžně ukládá do vašeho prohlížeče – nic se nikam neodesílá. Pro PDF zvolte v tisku „Uložit jako PDF“.</p>
+
+<div class="sheet">
+  <div class="head">
+    <div class="kennel"><span contenteditable data-k="kennel" data-ph="Chovatelská stanice"></span></div>
+    <div class="dogname"><span contenteditable data-k="name" data-ph="Jméno psa"></span></div>
+    <div class="meta">
+      <span>Plemeno: <b contenteditable data-k="breed" data-ph="—"></b></span>
+      <span>Narozen: <b contenteditable data-k="born" data-ph="—"></b></span>
+      <span>Pohlaví: <b contenteditable data-k="sex" data-ph="—"></b></span>
+      <span>Barva: <b contenteditable data-k="color" data-ph="—"></b></span>
+      <span>Č. zápisu: <b contenteditable data-k="reg" data-ph="—"></b></span>
+    </div>
+  </div>
+
+  <div class="tree" id="tree"></div>
+
+  <div class="foot">
+    <div>Chovatel: <span contenteditable data-k="breeder" data-ph="jméno a adresa chovatele"></span></div>
+    <div class="sign">podpis chovatele</div>
+  </div>
+</div>
+
+<p class="credit">Vytvořil <a href="https://webyprochovatele.cz">webyprochovatele.cz</a> · weby pro chovatelské stanice. Rodokmen slouží pro prezentaci, nenahrazuje průkaz původu.</p>
+<div class="toast" id="toast"></div>
+
+<script>
+// předci: index 0 = otec, 1 = matka, 2..5 prarodiče, 6..13 praprarodiče
+const ROLES = ['Otec', 'Matka', 'Děd (o)', 'Babička (o)', 'Děd (m)', 'Babička (m)',
+  'Praděd', 'Prababička', 'Praděd', 'Prababička', 'Praděd', 'Prababička', 'Praděd', 'Prababička'];
+const KEY = 'rodokmen-v1';
+const tree = document.getElementById('tree');
+
+// rozložení do mřížky: generace 1 = 4 řádky, 2 = 2 řádky, 3 = 1 řádek
+const slots = [];
+[[0, 1], [2, 3, 4, 5], [6, 7, 8, 9, 10, 11, 12, 13]].forEach((ids, g) => {
+  const span = 8 / ids.length;
+  ids.forEach((id, i) => slots.push({ id, col: g + 1, row: i * span + 1, span, g: g + 1 }));
+});
+slots.sort((a, b) => a.row - b.row || a.col - b.col);
+tree.innerHTML = slots.map(s =>
+  `<div class="cell g${s.g} ${s.id % 2 === 0 ? 'm' : 'f'}" style="grid-column:${s.col};grid-row:${s.row} / span ${s.span}">
+    <span class="role">${ROLES[s.id]}</span>
+    <span class="n" contenteditable data-k="a${s.id}n" data-ph="jméno"></span>
+    <span class="d" contenteditable data-k="a${s.id}d" data-ph="tituly, zdraví…"></span>
+  </div>`).join('');
+
+const fields = () => document.querySelectorAll('[data-k]');
+const collect = () => { const o = {}; fields().forEach(el => o[el.dataset.k] = el.textContent.trim()); return o; };
+const fill = o => fields().forEach(el => el.textContent = (o && o[el.dataset.k]) || '');
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(collect())); } catch (e) {} };
+const toast = msg => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); };
+
+const DEMO = {
+  kennel: 'Z Medového údolí', name: 'Dixie z Medového údolí', breed: 'Zlatý retrívr', born: '14. 10. 2026', sex: 'fena', color: 'zlatá', reg: 'ČLP/GR/00000',
+  breeder: '[Jméno chovatele, obec]',
+  a0n: 'Cedric Golden Field', a0d: 'Interch. · DKK A/A · DLK 0/0',
+  a1n: 'Amber z Medového údolí', a1d: 'Ch. CZ · DKK A/A · DLK 0/0',
+  a2n: 'Bruno Sunny Meadow', a2d: 'Ch. CZ, SK', a3n: 'Gina Field of Gold', a3d: 'DKK A/A',
+  a4n: 'Oscar od Zlaté řeky', a4d: 'Klub. vítěz', a5n: 'Molly z Medového údolí', a5d: 'DKK A/B',
+  a6n: 'Archie Lakeside', a6d: '', a7n: 'Daisy Morning Sun', a7d: '', a8n: 'Felix Golden Hill', a8d: '', a9n: 'Kira Field of Gold', a9d: '',
+  a10n: 'Rex od Zlaté řeky', a10d: '', a11n: 'Luna Silent Brook', a11d: '', a12n: 'Max Amber Light', a12d: '', a13n: 'Ella z Medového údolí', a13d: ''
+};
+
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+fill(saved || DEMO);
+
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.k) save(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); } });
+document.addEventListener('paste', e => {
+  if (!e.target.isContentEditable) return;
+  e.preventDefault();
+  document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' '));
+});
+
+document.getElementById('demo').onclick = () => { fill(DEMO); save(); toast('Načtena ukázka'); };
+document.getElementById('clear').onclick = () => { if (confirm('Opravdu vymazat celý rodokmen?')) { fill({}); save(); } };
+document.getElementById('exp').onclick = () => {
+  const d = collect();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+  a.download = `rodokmen-${(d.name || 'pes').toLowerCase().replace(/\s+/g, '-')}.json`;
+  a.click();
+  toast('Soubor uložen');
+};
+const file = document.getElementById('file');
+document.getElementById('imp').onclick = () => file.click();
+file.onchange = async () => {
+  try { fill(JSON.parse(await file.files[0].text())); save(); toast('Rodokmen načten'); }
+  catch (e) { toast('Soubor se nepodařilo načíst'); }
+  file.value = '';
+};
+</script>
+</body>
+</html>
